@@ -298,15 +298,19 @@ struct FeedView: View {
             Text(post.title)
                 .font(.headline)
                 #if os(macOS)
-                .foregroundStyle(self.selectedPost?.id == post
-                    .id ? Color(nsColor: .alternateSelectedControlTextColor) : .primary)
+                .foregroundStyle(
+                    self.selectedPost?.id == post
+                        .id ? Color(nsColor: .alternateSelectedControlTextColor) : .primary
+                )
                 #endif
                 .lineLimit(2)
             Text(post.body)
                 .font(.subheadline)
                 #if os(macOS)
-                .foregroundStyle(self.selectedPost?.id == post
-                    .id ? Color(nsColor: .alternateSelectedControlTextColor) : .secondary)
+                .foregroundStyle(
+                    self.selectedPost?.id == post
+                        .id ? Color(nsColor: .alternateSelectedControlTextColor) : .secondary
+                )
                 #else
                 .foregroundStyle(.secondary)
                 #endif
