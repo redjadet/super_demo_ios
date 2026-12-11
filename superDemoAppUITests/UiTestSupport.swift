@@ -102,8 +102,8 @@ enum UiTestSupport {
             identifier: linkIdentifier,
             in: app,
             within: dashboard,
-            timeout: max(timeout, 75),
-            maxSwipes: 75
+            timeout: max(timeout, 55),
+            maxSwipes: 55
         )
 
         var demoLink = self.waitForDashboardLink(
@@ -117,13 +117,13 @@ enum UiTestSupport {
                 identifier: linkIdentifier,
                 in: app,
                 within: dashboard,
-                timeout: 30,
-                maxSwipes: 30
+                timeout: 20,
+                maxSwipes: 20
             )
             demoLink = self.waitForDashboardLink(
                 identifier: linkIdentifier,
                 in: dashboard,
-                timeout: 12
+                timeout: 10
             )
         }
         guard let demoLink else {
