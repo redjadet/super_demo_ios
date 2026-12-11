@@ -4,6 +4,8 @@ Record durable implementation notes after meaningful changes.
 
 ## Entries
 
+- [`2026-12-11_swiftformat-0-64-8-pin.md`](2026-12-11_swiftformat-0-64-8-pin.md)
+  — Bump SwiftFormat pin to 0.64.8 (Homebrew stable; fix PR #119 CI pin gate).
 - [`2026-11-13_offline-first-article-gaps.md`](2026-11-13_offline-first-article-gaps.md)
   — Warm Feed cache peek, last-synced chrome, 8s fail-fast timeout (article gaps).
 - [`2026-11-12_portfolio-demo-polish.md`](2026-11-12_portfolio-demo-polish.md)
