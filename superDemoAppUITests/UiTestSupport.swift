@@ -329,7 +329,7 @@ enum UiTestSupport {
     /// unbounded accessibility snapshot evaluation of toolbar `addItem` has hung
     /// for minutes (`Timed out while evaluating UI query` in `testItemRowOpensDetail`).
     @MainActor
-    static func waitForItemsChrome(in app: XCUIApplication, timeout: TimeInterval = 25) -> Bool {
+    static func waitForItemsChrome(in app: XCUIApplication, timeout: TimeInterval = 30) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         let rowPredicate = NSPredicate(format: "identifier BEGINSWITH %@", "itemRow-")
         let identifiers = [
@@ -343,6 +343,19 @@ enum UiTestSupport {
         ]
         while Date() < deadline {
             let slice = min(0.8, max(0.2, deadline.timeIntervalSinceNow))
+            // Typed queries first — full-tree walks are slow on CI between ui-1 cases.
+            if app.tables["itemsList"].waitForExistence(timeout: slice) {
+                return true
+            }
+            if Date() >= deadline {
+                return false
+            }
+            if app.staticTexts["No Items"].waitForExistence(timeout: min(slice, 0.35)) {
+                return true
+            }
+            if app.staticTexts["Could Not Load Items"].waitForExistence(timeout: min(slice, 0.35)) {
+                return true
+            }
             // Prefer feature-body IDs before toolbar add — fewer hanging snapshots.
             for identifier in identifiers {
                 let match = app.descendants(matching: .any)
@@ -359,11 +372,6 @@ enum UiTestSupport {
                 .matching(rowPredicate)
                 .firstMatch
             if itemRow.waitForExistence(timeout: slice) {
-                return true
-            }
-            let noItems = app.staticTexts["No Items"].waitForExistence(timeout: 0.2)
-            let loadFailed = app.staticTexts["Could Not Load Items"].waitForExistence(timeout: 0.2)
-            if noItems || loadFailed {
                 return true
             }
         }

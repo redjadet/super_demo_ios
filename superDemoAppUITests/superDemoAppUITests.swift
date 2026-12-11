@@ -77,8 +77,31 @@ final class superDemoAppUITests: XCTestCase {
 
     @MainActor
     func testDeepLinkOpensItemsTab() {
-        let app = UiTestSupport.launchApplication(from: self, deepLinkURL: "superdemo://items")
-        XCTAssertTrue(UiTestSupport.waitForItemsChrome(in: app))
+        // TabView can leave Dashboard selected briefly on slow CI sims (ui-1 run 48797781664).
+        for attempt in 1 ... 2 {
+            let app = UiTestSupport.launchApplication(from: self, deepLinkURL: "superdemo://items")
+            if UiTestSupport.waitForItemsChrome(in: app, timeout: 30) {
+                return
+            }
+            if attempt == 2 {
+                func present(_ identifier: String) -> Bool {
+                    app.descendants(matching: .any)
+                        .matching(identifier: identifier)
+                        .firstMatch
+                        .waitForExistence(timeout: 1)
+                }
+                XCTFail(
+                    "Items chrome did not open from superdemo://items"
+                        + " dashboard=\(present("productionReadinessDashboard"))"
+                        + " list=\(present("itemsList"))"
+                        + " loading=\(present("itemsLoading"))"
+                        + " detail=\(present("itemDetail"))"
+                )
+                return
+            }
+            UiTestSupport.terminateApplication(app)
+            RunLoop.current.run(until: Date().addingTimeInterval(2))
+        }
     }
 
     @MainActor
