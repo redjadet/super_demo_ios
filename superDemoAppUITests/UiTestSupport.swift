@@ -106,11 +106,12 @@ enum UiTestSupport {
             maxSwipes: 75
         )
 
-        guard var link = self.waitForDashboardLink(
+        var demoLink = self.waitForDashboardLink(
             identifier: linkIdentifier,
             in: dashboard,
             timeout: max(timeout, 18)
-        ) else {
+        )
+        if demoLink == nil {
             self.scrollToTop(on: dashboard)
             self.scrollToDashboardLink(
                 identifier: linkIdentifier,
@@ -119,18 +120,19 @@ enum UiTestSupport {
                 timeout: 30,
                 maxSwipes: 30
             )
-            guard let retryLink = self.waitForDashboardLink(
+            demoLink = self.waitForDashboardLink(
                 identifier: linkIdentifier,
                 in: dashboard,
                 timeout: 12
-            ) else {
-                XCTFail("Missing demo link \(linkIdentifier)")
-                return
-            }
-            link = retryLink
+            )
+        }
+        guard let demoLink else {
+            XCTFail("Missing demo link \(linkIdentifier)")
+            return
         }
 
-        if !link.isHittable {
+        var tappableLink = demoLink
+        if !tappableLink.isHittable {
             self.scrollToDashboardLink(
                 identifier: linkIdentifier,
                 in: app,
@@ -143,11 +145,11 @@ enum UiTestSupport {
                 in: dashboard,
                 timeout: 8
             ) {
-                link = refreshed
+                tappableLink = refreshed
             }
         }
-        XCTAssertTrue(link.isHittable, "Demo link \(linkIdentifier) exists but is not hittable")
-        link.tap()
+        XCTAssertTrue(tappableLink.isHittable, "Demo link \(linkIdentifier) exists but is not hittable")
+        tappableLink.tap()
 
         XCTAssertTrue(
             self.waitForDemoScreen(
@@ -577,9 +579,9 @@ enum UiTestSupport {
             return button
         }
 
-        let link = dashboard.links.matching(identifier: identifier).firstMatch
-        if link.waitForExistence(timeout: typedSlice) {
-            return link
+        let linkQuery = dashboard.links.matching(identifier: identifier).firstMatch
+        if linkQuery.waitForExistence(timeout: typedSlice) {
+            return linkQuery
         }
 
         let cell = dashboard.cells.matching(identifier: identifier).firstMatch
