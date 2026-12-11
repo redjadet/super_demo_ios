@@ -16,3 +16,17 @@ DerivedData/
 **/DerivedData/
 build/
 **/build/
+
+# Indexing noise: screenshots, change history, SwiftPM / Flutter module outputs
+# (`**/` prefixes work whether the workspace root is the repo root or its parent)
+**/docs/screenshots/
+**/docs/changes/
+**/.build/
+.swiftpm/
+**/flutter_module/.dart_tool/
+Flutter/
+*.xcresult
+
+# Lockfiles (dependency truth lives in Gemfile / Package.swift / pubspec.yaml)
+Gemfile.lock
+**/Package.resolved
