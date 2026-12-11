@@ -90,8 +90,10 @@ enum UiTestSupport {
         self.openDashboardTab(in: app)
         let dashboard = self.waitForListOrCollection(
             identifier: "productionReadinessDashboard",
-            in: app
+            in: app,
+            timeout: max(timeout, 30)
         )
+        self.waitForEngineeringDemosList(in: app, dashboard: dashboard, timeout: max(timeout, 35))
 
         // Reset to top so mid/lower links (Feed widget … watch) are reached by
         // downward scroll even when a prior demo left the list mid-way.
@@ -104,7 +106,7 @@ enum UiTestSupport {
             maxSwipes: 60
         )
 
-        guard let link = self.waitForDashboardLink(
+        guard var link = self.waitForDashboardLink(
             identifier: linkIdentifier,
             in: dashboard,
             timeout: max(timeout, 18)
@@ -121,12 +123,23 @@ enum UiTestSupport {
                 timeout: 18,
                 maxSwipes: 18
             )
+            if let refreshed = self.waitForDashboardLink(
+                identifier: linkIdentifier,
+                in: dashboard,
+                timeout: 8
+            ) {
+                link = refreshed
+            }
         }
         XCTAssertTrue(link.isHittable, "Demo link \(linkIdentifier) exists but is not hittable")
         link.tap()
 
         XCTAssertTrue(
-            self.waitForDemoScreen(identifier: screenIdentifier, in: app, timeout: timeout),
+            self.waitForDemoScreen(
+                identifier: screenIdentifier,
+                in: app,
+                timeout: max(timeout, 30)
+            ),
             "Missing demo screen \(screenIdentifier)"
         )
     }
@@ -440,6 +453,40 @@ enum UiTestSupport {
         return collection
     }
 
+    /// Waits until dashboard leaves the initial placeholder and exposes Engineering demos.
+    @MainActor
+    private static func waitForEngineeringDemosList(
+        in app: XCUIApplication,
+        dashboard: XCUIElement,
+        timeout: TimeInterval
+    ) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let slice = min(0.25, max(0.1, deadline.timeIntervalSinceNow))
+            let loading = app.descendants(matching: .any)
+                .matching(identifier: "productionReadinessLoading")
+                .firstMatch
+            if loading.waitForExistence(timeout: min(slice, 0.12)) {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.12))
+                continue
+            }
+            let hasProductionRisks = self.resolveDashboardLink(
+                identifier: "productionRisksLink",
+                in: dashboard,
+                pollSlice: slice
+            ) != nil
+            let hasDiagnostics = self.resolveDashboardLink(
+                identifier: "diagnosticsDemoLink",
+                in: dashboard,
+                pollSlice: slice
+            ) != nil
+            if hasProductionRisks || hasDiagnostics {
+                return
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.12))
+        }
+    }
+
     /// Polls for an Engineering demo `NavigationLink` using typed queries first.
     /// Avoids repeated `descendants(matching: .any).exists` during scroll — that
     /// path can take seconds per swipe on Xcode 27 CI and never reach lower links
@@ -517,30 +564,37 @@ enum UiTestSupport {
         in dashboard: XCUIElement,
         pollSlice: TimeInterval
     ) -> XCUIElement? {
+        let typedSlice = min(pollSlice, 0.12)
+
         let button = dashboard.buttons.matching(identifier: identifier).firstMatch
-        if button.waitForExistence(timeout: pollSlice) {
+        if button.waitForExistence(timeout: typedSlice) {
             return button
         }
 
+        let link = dashboard.links.matching(identifier: identifier).firstMatch
+        if link.waitForExistence(timeout: typedSlice) {
+            return link
+        }
+
         let cell = dashboard.cells.matching(identifier: identifier).firstMatch
-        if cell.waitForExistence(timeout: pollSlice) {
+        if cell.waitForExistence(timeout: typedSlice) {
             return cell
         }
 
         let other = dashboard.otherElements.matching(identifier: identifier).firstMatch
-        if other.waitForExistence(timeout: pollSlice) {
+        if other.waitForExistence(timeout: typedSlice) {
             return other
         }
 
         let cellContaining = dashboard.cells.containing(
             NSPredicate(format: "identifier == %@", identifier)
         ).firstMatch
-        if cellContaining.waitForExistence(timeout: pollSlice) {
+        if cellContaining.waitForExistence(timeout: typedSlice) {
             return cellContaining
         }
 
         let fallback = dashboard.descendants(matching: .any).matching(identifier: identifier).firstMatch
-        if fallback.waitForExistence(timeout: min(pollSlice, 0.35)) {
+        if fallback.waitForExistence(timeout: min(pollSlice, 0.2)) {
             return fallback
         }
 
