@@ -93,7 +93,7 @@ enum UiTestSupport {
             in: app,
             timeout: max(timeout, 30)
         )
-        self.waitForEngineeringDemosList(in: app, dashboard: dashboard, timeout: max(timeout, 35))
+        self.waitForProductionReadinessLoadingToClear(in: app, timeout: max(timeout, 35))
 
         // Reset to top so mid/lower links (Feed widget … watch) are reached by
         // downward scroll even when a prior demo left the list mid-way.
@@ -102,8 +102,8 @@ enum UiTestSupport {
             identifier: linkIdentifier,
             in: app,
             within: dashboard,
-            timeout: max(timeout, 60),
-            maxSwipes: 60
+            timeout: max(timeout, 75),
+            maxSwipes: 75
         )
 
         guard var link = self.waitForDashboardLink(
@@ -111,8 +111,23 @@ enum UiTestSupport {
             in: dashboard,
             timeout: max(timeout, 18)
         ) else {
-            XCTFail("Missing demo link \(linkIdentifier)")
-            return
+            self.scrollToTop(on: dashboard)
+            self.scrollToDashboardLink(
+                identifier: linkIdentifier,
+                in: app,
+                within: dashboard,
+                timeout: 30,
+                maxSwipes: 30
+            )
+            guard let retryLink = self.waitForDashboardLink(
+                identifier: linkIdentifier,
+                in: dashboard,
+                timeout: 12
+            ) else {
+                XCTFail("Missing demo link \(linkIdentifier)")
+                return
+            }
+            link = retryLink
         }
 
         if !link.isHittable {
@@ -453,34 +468,25 @@ enum UiTestSupport {
         return collection
     }
 
-    /// Waits until dashboard leaves the initial placeholder and exposes Engineering demos.
+    /// Waits for the dashboard skeleton only while `productionReadinessLoading` shows.
+    /// Engineering demo links may stay off-screen in virtualized lists until scroll —
+    /// do not block on link identifiers here (ui-2 `uikitShowcaseLink`, ui-3 risks).
     @MainActor
-    private static func waitForEngineeringDemosList(
+    private static func waitForProductionReadinessLoadingToClear(
         in app: XCUIApplication,
-        dashboard: XCUIElement,
         timeout: TimeInterval
     ) {
+        let loading = app.descendants(matching: .any)
+            .matching(identifier: "productionReadinessLoading")
+            .firstMatch
+        guard loading.waitForExistence(timeout: 0.75) else {
+            return
+        }
+
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            let slice = min(0.25, max(0.1, deadline.timeIntervalSinceNow))
-            let loading = app.descendants(matching: .any)
-                .matching(identifier: "productionReadinessLoading")
-                .firstMatch
-            if loading.waitForExistence(timeout: min(slice, 0.12)) {
-                RunLoop.current.run(until: Date().addingTimeInterval(0.12))
-                continue
-            }
-            let hasProductionRisks = self.resolveDashboardLink(
-                identifier: "productionRisksLink",
-                in: dashboard,
-                pollSlice: slice
-            ) != nil
-            let hasDiagnostics = self.resolveDashboardLink(
-                identifier: "diagnosticsDemoLink",
-                in: dashboard,
-                pollSlice: slice
-            ) != nil
-            if hasProductionRisks || hasDiagnostics {
+            let slice = min(0.35, max(0.12, deadline.timeIntervalSinceNow))
+            if !loading.waitForExistence(timeout: slice) {
                 return
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.12))
