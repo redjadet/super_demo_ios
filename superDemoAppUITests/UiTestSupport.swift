@@ -90,34 +90,75 @@ enum UiTestSupport {
         self.openDashboardTab(in: app)
         let dashboard = self.waitForListOrCollection(
             identifier: "productionReadinessDashboard",
-            in: app
+            in: app,
+            timeout: max(timeout, 30)
         )
+        self.waitForProductionReadinessLoadingToClear(in: app, timeout: max(timeout, 35))
 
-        // Prefer dashboard-scoped query — app-wide `.any` walks are slow/flaky on
-        // long Engineering demo lists under Xcode 27 CI sims.
-        let link = dashboard.descendants(matching: .any).matching(identifier: linkIdentifier).firstMatch
         // Reset to top so mid/lower links (Feed widget … watch) are reached by
         // downward scroll even when a prior demo left the list mid-way.
         self.scrollToTop(on: dashboard)
-        self.scrollToElement(
-            link,
+        self.scrollToDashboardLink(
+            identifier: linkIdentifier,
             in: app,
             within: dashboard,
             timeout: max(timeout, 55),
             maxSwipes: 55
         )
-        XCTAssertTrue(
-            link.waitForExistence(timeout: min(timeout, 12)),
-            "Missing demo link \(linkIdentifier)"
-        )
-        if !link.isHittable {
-            self.scrollToElement(link, in: app, within: dashboard, timeout: 15, maxSwipes: 16)
-        }
-        XCTAssertTrue(link.isHittable, "Demo link \(linkIdentifier) exists but is not hittable")
-        link.tap()
 
-        let screen = app.descendants(matching: .any).matching(identifier: screenIdentifier).firstMatch
-        XCTAssertTrue(screen.waitForExistence(timeout: timeout), "Missing demo screen \(screenIdentifier)")
+        var demoLink = self.waitForDashboardLink(
+            identifier: linkIdentifier,
+            in: dashboard,
+            timeout: max(timeout, 18)
+        )
+        if demoLink == nil {
+            self.scrollToTop(on: dashboard)
+            self.scrollToDashboardLink(
+                identifier: linkIdentifier,
+                in: app,
+                within: dashboard,
+                timeout: 20,
+                maxSwipes: 20
+            )
+            demoLink = self.waitForDashboardLink(
+                identifier: linkIdentifier,
+                in: dashboard,
+                timeout: 10
+            )
+        }
+        guard let demoLink else {
+            XCTFail("Missing demo link \(linkIdentifier)")
+            return
+        }
+
+        var tappableLink = demoLink
+        if !tappableLink.isHittable {
+            self.scrollToDashboardLink(
+                identifier: linkIdentifier,
+                in: app,
+                within: dashboard,
+                timeout: 18,
+                maxSwipes: 18
+            )
+            if let refreshed = self.waitForDashboardLink(
+                identifier: linkIdentifier,
+                in: dashboard,
+                timeout: 8
+            ) {
+                tappableLink = refreshed
+            }
+        }
+        XCTAssertTrue(tappableLink.isHittable, "Demo link \(linkIdentifier) exists but is not hittable")
+        tappableLink.tap()
+
+        XCTAssertTrue(
+            self.waitForDemoScreen(
+                identifier: screenIdentifier,
+                in: app,
+                timeout: max(timeout, 30)
+            ),
+            "Missing demo screen \(screenIdentifier)"
+        )
     }
 
     /// True when any descendant matches `identifier` within `timeout`.
@@ -429,6 +470,173 @@ enum UiTestSupport {
         return collection
     }
 
+    /// Waits for the dashboard skeleton only while `productionReadinessLoading` shows.
+    /// Engineering demo links may stay off-screen in virtualized lists until scroll —
+    /// do not block on link identifiers here (ui-2 `uikitShowcaseLink`, ui-3 risks).
+    @MainActor
+    private static func waitForProductionReadinessLoadingToClear(
+        in app: XCUIApplication,
+        timeout: TimeInterval
+    ) {
+        let loading = app.descendants(matching: .any)
+            .matching(identifier: "productionReadinessLoading")
+            .firstMatch
+        guard loading.waitForExistence(timeout: 0.75) else {
+            return
+        }
+
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let slice = min(0.35, max(0.12, deadline.timeIntervalSinceNow))
+            if !loading.waitForExistence(timeout: slice) {
+                return
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.12))
+        }
+    }
+
+    /// Polls for an Engineering demo `NavigationLink` using typed queries first.
+    /// Avoids repeated `descendants(matching: .any).exists` during scroll — that
+    /// path can take seconds per swipe on Xcode 27 CI and never reach lower links
+    /// (`watchCompanionDemoLink`, ui-4 run 48836585781).
+    @MainActor
+    private static func waitForDashboardLink(
+        identifier: String,
+        in dashboard: XCUIElement,
+        timeout: TimeInterval
+    ) -> XCUIElement? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let slice = min(0.35, max(0.12, deadline.timeIntervalSinceNow))
+            if let link = self.resolveDashboardLink(
+                identifier: identifier,
+                in: dashboard,
+                pollSlice: slice
+            ) {
+                return link
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return nil
+    }
+
+    @MainActor
+    @discardableResult
+    private static func scrollToDashboardLink(
+        identifier: String,
+        in app: XCUIApplication,
+        within dashboard: XCUIElement,
+        timeout: TimeInterval,
+        maxSwipes: Int
+    ) -> XCUIElement? {
+        let deadline = Date().addingTimeInterval(timeout)
+        var remainingSwipes = maxSwipes
+        let scroller = dashboard.waitForExistence(timeout: 1) ? dashboard : app
+
+        while Date() < deadline, remainingSwipes > 0 {
+            let slice = min(0.3, max(0.12, deadline.timeIntervalSinceNow))
+            if let link = self.resolveDashboardLink(
+                identifier: identifier,
+                in: dashboard,
+                pollSlice: slice
+            ) {
+                if link.isHittable {
+                    return link
+                }
+                if remainingSwipes <= 2 {
+                    return link
+                }
+            }
+
+            self.dragScrollUp(on: scroller)
+            if remainingSwipes % 2 == 0 {
+                scroller.swipeUp(velocity: .slow)
+            }
+            if remainingSwipes % 5 == 0 {
+                app.swipeUp()
+            }
+            remainingSwipes -= 1
+            RunLoop.current.run(until: Date().addingTimeInterval(0.12))
+        }
+
+        return self.waitForDashboardLink(
+            identifier: identifier,
+            in: dashboard,
+            timeout: min(2.5, max(0, deadline.timeIntervalSinceNow))
+        )
+    }
+
+    @MainActor
+    private static func resolveDashboardLink(
+        identifier: String,
+        in dashboard: XCUIElement,
+        pollSlice: TimeInterval
+    ) -> XCUIElement? {
+        let typedSlice = min(pollSlice, 0.12)
+
+        let button = dashboard.buttons.matching(identifier: identifier).firstMatch
+        if button.waitForExistence(timeout: typedSlice) {
+            return button
+        }
+
+        let linkQuery = dashboard.links.matching(identifier: identifier).firstMatch
+        if linkQuery.waitForExistence(timeout: typedSlice) {
+            return linkQuery
+        }
+
+        let cell = dashboard.cells.matching(identifier: identifier).firstMatch
+        if cell.waitForExistence(timeout: typedSlice) {
+            return cell
+        }
+
+        let other = dashboard.otherElements.matching(identifier: identifier).firstMatch
+        if other.waitForExistence(timeout: typedSlice) {
+            return other
+        }
+
+        let cellContaining = dashboard.cells.containing(
+            NSPredicate(format: "identifier == %@", identifier)
+        ).firstMatch
+        if cellContaining.waitForExistence(timeout: typedSlice) {
+            return cellContaining
+        }
+
+        let fallback = dashboard.descendants(matching: .any).matching(identifier: identifier).firstMatch
+        if fallback.waitForExistence(timeout: min(pollSlice, 0.2)) {
+            return fallback
+        }
+
+        return nil
+    }
+
+    @MainActor
+    private static func waitForDemoScreen(
+        identifier: String,
+        in app: XCUIApplication,
+        timeout: TimeInterval
+    ) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let slice = min(0.5, max(0.15, deadline.timeIntervalSinceNow))
+            if app.otherElements.matching(identifier: identifier).firstMatch.waitForExistence(timeout: slice) {
+                return true
+            }
+            if app.staticTexts.matching(identifier: identifier).firstMatch.waitForExistence(timeout: slice) {
+                return true
+            }
+            if app.buttons.matching(identifier: identifier).firstMatch.waitForExistence(timeout: slice) {
+                return true
+            }
+            let screenFallback = app.descendants(matching: .any)
+                .matching(identifier: identifier)
+                .firstMatch
+            if screenFallback.waitForExistence(timeout: min(slice, 0.35)) {
+                return true
+            }
+        }
+        return false
+    }
+
     @MainActor
     static func scrollToElement(
         _ element: XCUIElement,
@@ -440,26 +648,24 @@ enum UiTestSupport {
         let deadline = Date().addingTimeInterval(timeout)
         var remainingSwipes = maxSwipes
         let scroller: XCUIElement
-        if let scrollContainer, scrollContainer.exists {
+        if let scrollContainer, scrollContainer.waitForExistence(timeout: 0.5) {
             scroller = scrollContainer
         } else {
             scroller = app
         }
 
         while Date() < deadline, remainingSwipes > 0 {
-            // Existence is enough to stop searching; callers handle hittability.
-            if element.exists {
+            let slice = min(0.35, max(0.12, deadline.timeIntervalSinceNow))
+            // Bounded wait — bare `.exists` on large queries can hang CI sims.
+            if element.waitForExistence(timeout: slice) {
                 if element.isHittable {
                     return
                 }
-                // Visible but not hittable — nudge once more then let caller decide.
                 if remainingSwipes <= 2 {
                     return
                 }
             }
 
-            // Prefer a long drag on the list/collection; `swipeUp` alone often
-            // no-ops on SwiftUI List under Xcode 27 / iOS 27 CI sims.
             self.dragScrollUp(on: scroller)
             if remainingSwipes % 2 == 0 {
                 scroller.swipeUp(velocity: .slow)
@@ -468,7 +674,7 @@ enum UiTestSupport {
                 app.swipeUp()
             }
             remainingSwipes -= 1
-            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+            RunLoop.current.run(until: Date().addingTimeInterval(0.12))
         }
     }
 
