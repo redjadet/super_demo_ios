@@ -13,7 +13,6 @@ concurrency:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
-  MACOS_RUNNER: xcode-27
   # Newest released Xcode on the xcode-27 image (GM build preferred over seed/beta).
   # Escape: runs-on macos-26 + SUPER_DEMO_XCODE_MIN_VERSION=26.5 (see docs/ci-cd-map.md).
   SUPER_DEMO_XCODE_MIN_VERSION: "27"
@@ -69,7 +68,7 @@ jobs:
   lint:
     name: Checklist · lint
     needs: changes
-    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || env.MACOS_RUNNER }}
+    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || 'xcode-27' }}
     concurrency:
       group: ci-xcode27-${{ github.workflow }}-${{ github.ref }}
       cancel-in-progress: false
@@ -120,7 +119,7 @@ jobs:
       always() &&
       needs.changes.result == 'success' &&
       (needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.iphone_layout == 'single')
-    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || env.MACOS_RUNNER }}
+    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || 'xcode-27' }}
     concurrency:
       group: ci-xcode27-${{ github.workflow }}-${{ github.ref }}
       cancel-in-progress: false
@@ -243,7 +242,7 @@ jobs:
       needs.lint.result == 'success' &&
       needs.changes.outputs.docs_only != 'true' &&
       needs.changes.outputs.iphone_layout == 'sharded'
-    runs-on: ${{ env.MACOS_RUNNER }}
+    runs-on: xcode-27
     concurrency:
       group: ci-xcode27-${{ github.workflow }}-${{ github.ref }}
       cancel-in-progress: false
@@ -368,7 +367,7 @@ jobs:
       needs.iphone-build.result == 'success' &&
       needs.platform-builds.result == 'success' &&
       needs.changes.outputs.iphone_layout == 'sharded'
-    runs-on: ${{ env.MACOS_RUNNER }}
+    runs-on: xcode-27
     concurrency:
       group: ci-xcode27-${{ github.workflow }}-${{ github.ref }}
       cancel-in-progress: false
@@ -427,7 +426,7 @@ jobs:
   platform-builds:
     name: Checklist · platform builds
     needs: [changes, lint]
-    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || env.MACOS_RUNNER }}
+    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || 'xcode-27' }}
     concurrency:
       group: ci-xcode27-${{ github.workflow }}-${{ github.ref }}
       cancel-in-progress: false
