@@ -310,7 +310,7 @@ enum UiTestSupport {
     private static func openTab(
         titled title: String,
         accessibilityIdentifier: String,
-        alternateTitles: [String] = [],
+        alternateTitles: [String],
         in app: XCUIApplication
     ) {
         if self.tapTabBarButton(
