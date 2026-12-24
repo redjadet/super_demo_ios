@@ -16,8 +16,9 @@ targeted `/Users/runner/hostedtoolcache` and failed on a normal Mac user account
 - Same-repo mac lanes use self-hosted `runs-on: macbook-air-sdi` (Xcode 27 host;
   avoids `sdi-xcode27` runners without Xcode 27). Fork pull requests keep hosted
   `xcode-27`.
-- CI tests pin `en` / `US` (`ci-iphone-test.sh` + workflow `LANG`) so localized
-  defaults (`New note`) stay deterministic on Turkish Macs.
+- Item default-title unit tests compare against `String(localized: "New note")`
+  (self-hosted Mac locale); `ci-iphone-test.sh` still passes `-testLanguage en`
+  for UI lanes.
 - Composite `setup-ios-ci`: hosted → `ruby/setup-ruby@v1`; self-hosted →
   `bundle config set --local path vendor/bundle` + `bundle install` (no hostedtoolcache).
 - `platform-builds` and `iphone-build` wait for successful `lint` when code lanes
