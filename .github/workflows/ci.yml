@@ -63,15 +63,13 @@ jobs:
             echo "- unknown/empty/mixed/code/workflow diffs take the full route"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # xcode-27 has a smaller hosted pool than macos-26; jobs can sit unassigned until
-  # timeout-minutes. Serialize macOS lanes and allow long queue waits (Dec 2025 outage).
+  # macOS lanes run on the self-hosted runner labelled sdi-xcode27 (MacBook Air, Xcode 27.3)
+  # because the hosted xcode-27 pool stopped assigning runners (Dec 24 2026).
+  # Pull requests from forks stay on hosted xcode-27 so outside code never runs on the Mac.
   lint:
     name: Checklist · lint
     needs: changes
-    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || 'xcode-27' }}
-    concurrency:
-      group: ci-xcode27-${{ github.workflow }}-${{ github.ref }}
-      cancel-in-progress: false
+    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'xcode-27' || 'sdi-xcode27') }}
     timeout-minutes: 90
     defaults:
       run:
@@ -119,10 +117,7 @@ jobs:
       always() &&
       needs.changes.result == 'success' &&
       (needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.iphone_layout == 'single')
-    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || 'xcode-27' }}
-    concurrency:
-      group: ci-xcode27-${{ github.workflow }}-${{ github.ref }}
-      cancel-in-progress: false
+    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'xcode-27' || 'sdi-xcode27') }}
     timeout-minutes: 90
     defaults:
       run:
@@ -242,10 +237,7 @@ jobs:
       needs.lint.result == 'success' &&
       needs.changes.outputs.docs_only != 'true' &&
       needs.changes.outputs.iphone_layout == 'sharded'
-    runs-on: xcode-27
-    concurrency:
-      group: ci-xcode27-${{ github.workflow }}-${{ github.ref }}
-      cancel-in-progress: false
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'xcode-27' || 'sdi-xcode27' }}
     timeout-minutes: 90
     defaults:
       run:
@@ -367,10 +359,7 @@ jobs:
       needs.iphone-build.result == 'success' &&
       needs.platform-builds.result == 'success' &&
       needs.changes.outputs.iphone_layout == 'sharded'
-    runs-on: xcode-27
-    concurrency:
-      group: ci-xcode27-${{ github.workflow }}-${{ github.ref }}
-      cancel-in-progress: false
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'xcode-27' || 'sdi-xcode27' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -426,10 +415,7 @@ jobs:
   platform-builds:
     name: Checklist · platform builds
     needs: [changes, lint]
-    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || 'xcode-27' }}
-    concurrency:
-      group: ci-xcode27-${{ github.workflow }}-${{ github.ref }}
-      cancel-in-progress: false
+    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'xcode-27' || 'sdi-xcode27') }}
     timeout-minutes: 90
     defaults:
       run:
