@@ -11,7 +11,7 @@ work while still queued.
 
 ## Changes
 
-- Workflow env `MACOS_RUNNER: xcode-27`; all mac `runs-on` use `env.MACOS_RUNNER`.
+- All mac jobs use literal `runs-on: xcode-27` (no `env.MACOS_RUNNER` indirection).
 - Job concurrency group `ci-xcode27-${{ github.workflow }}-${{ github.ref }}`
   (`cancel-in-progress: false`) on every mac-using job so only one mac lane runs per
   ref at a time (UI shards capped at `max-parallel: 2`).
