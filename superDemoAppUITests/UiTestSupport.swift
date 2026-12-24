@@ -34,7 +34,11 @@ enum UiTestSupport {
         deepLinkURL: String? = nil
     ) -> XCUIApplication {
         let app = XCUIApplication()
-        var arguments = ["-UITesting"] + extraArguments
+        var arguments = [
+            "-UITesting",
+            "-AppleLanguages", "(en)",
+            "-AppleLocale", "en_US",
+        ] + extraArguments
         if let deepLinkURL {
             // Must match `AppLaunchConfiguration.uiTestOpenURLArgument`.
             // The UI-test target does not import the app module.
