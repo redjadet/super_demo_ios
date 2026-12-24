@@ -62,6 +62,8 @@ runs:
       with:
         ruby-version: "3.3"
         bundler-cache: true
+        # Self-hosted Macs cannot create the hosted-image path /Users/runner/hostedtoolcache.
+        self-hosted: ${{ runner.environment == 'self-hosted' }}
 
     - name: Set up Flutter
       if: ${{ inputs.flutter == 'true' }}
