@@ -18,6 +18,9 @@ env:
   SUPER_DEMO_XCODE_MIN_VERSION: "27"
   CI_SIMULATOR_REUSE_ONLY: "1"
   HOMEBREW_NO_AUTO_UPDATE: "1"
+  # Self-hosted simulators use the Mac's locale unless tests pin language/region.
+  LANG: en_US.UTF-8
+  LC_ALL: en_US.UTF-8
 
 jobs:
   # Scope / preflight (flutter_bloc_app `changes` job parity).
@@ -63,13 +66,13 @@ jobs:
             echo "- unknown/empty/mixed/code/workflow diffs take the full route"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # macOS lanes run on the self-hosted runner labelled sdi-xcode27 (MacBook Air, Xcode 27.3)
-  # because the hosted xcode-27 pool stopped assigning runners (Dec 24 2026).
-  # Pull requests from forks stay on hosted xcode-27 so outside code never runs on the Mac.
+  # macOS lanes (same-repo) run on self-hosted MacBook Air (Xcode >= 27). Pin runner
+  # name until every host with label sdi-xcode27 has Xcode 27 (mac-mini lacked it on
+  # run 51631963253). Fork PRs stay on hosted xcode-27.
   lint:
     name: Checklist · lint
     needs: changes
-    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'xcode-27' || 'sdi-xcode27') }}
+    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'xcode-27' || 'macbook-air-sdi') }}
     timeout-minutes: 90
     defaults:
       run:
@@ -117,7 +120,7 @@ jobs:
       always() &&
       needs.changes.result == 'success' &&
       (needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.iphone_layout == 'single')
-    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'xcode-27' || 'sdi-xcode27') }}
+    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'xcode-27' || 'macbook-air-sdi') }}
     timeout-minutes: 90
     defaults:
       run:
@@ -237,7 +240,7 @@ jobs:
       needs.lint.result == 'success' &&
       needs.changes.outputs.docs_only != 'true' &&
       needs.changes.outputs.iphone_layout == 'sharded'
-    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'xcode-27' || 'sdi-xcode27' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'xcode-27' || 'macbook-air-sdi' }}
     timeout-minutes: 90
     defaults:
       run:
@@ -359,7 +362,7 @@ jobs:
       needs.iphone-build.result == 'success' &&
       needs.platform-builds.result == 'success' &&
       needs.changes.outputs.iphone_layout == 'sharded'
-    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'xcode-27' || 'sdi-xcode27' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'xcode-27' || 'macbook-air-sdi' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -419,7 +422,7 @@ jobs:
       always() &&
       needs.changes.result == 'success' &&
       (needs.changes.outputs.docs_only == 'true' || needs.lint.result == 'success')
-    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'xcode-27' || 'sdi-xcode27') }}
+    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'xcode-27' || 'macbook-air-sdi') }}
     timeout-minutes: 90
     defaults:
       run:

@@ -100,6 +100,15 @@ XCODEBUILD_TEST_ARGS=(
   ${ONLY_TESTING_FLAGS+"${ONLY_TESTING_FLAGS[@]}"}
 )
 
+if [[ "${CI:-}" == "true" ]]; then
+  export LANG=en_US.UTF-8
+  export LC_ALL=en_US.UTF-8
+  XCODEBUILD_TEST_ARGS+=(
+    -testLanguage en
+    -testRegion US
+  )
+fi
+
 XCODEBUILD_BUILD_ARGS=(
   -project superDemoApp.xcodeproj
   -scheme superDemoApp

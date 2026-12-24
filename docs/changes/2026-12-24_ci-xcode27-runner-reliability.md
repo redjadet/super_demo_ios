@@ -13,8 +13,11 @@ targeted `/Users/runner/hostedtoolcache` and failed on a normal Mac user account
 
 ## Changes
 
-- Same-repo mac lanes use self-hosted `runs-on: sdi-xcode27`; fork pull requests
-  keep hosted `xcode-27`.
+- Same-repo mac lanes use self-hosted `runs-on: macbook-air-sdi` (Xcode 27 host;
+  avoids `sdi-xcode27` runners without Xcode 27). Fork pull requests keep hosted
+  `xcode-27`.
+- CI tests pin `en` / `US` (`ci-iphone-test.sh` + workflow `LANG`) so localized
+  defaults (`New note`) stay deterministic on Turkish Macs.
 - Composite `setup-ios-ci`: hosted → `ruby/setup-ruby@v1`; self-hosted →
   `bundle config set --local path vendor/bundle` + `bundle install` (no hostedtoolcache).
 - `platform-builds` and `iphone-build` wait for successful `lint` when code lanes
@@ -23,7 +26,7 @@ targeted `/Users/runner/hostedtoolcache` and failed on a normal Mac user account
   PR cancel-in-progress). **No per-job mac concurrency groups.**
 - Raised mac job timeouts (lint / iphone-build / platform-builds / single iphone: 90m;
   iphone-test shards: 60m).
-- `release-smoke.yml` uses self-hosted gem install (always `sdi-xcode27`).
+- `release-smoke.yml` uses self-hosted gem install on `macbook-air-sdi`.
 
 ## Docs
 

@@ -14,7 +14,8 @@ env:
 jobs:
   build-ipa:
     name: Build release IPA
-    runs-on: sdi-xcode27
+    # Match ci.yml: Xcode 27-capable self-hosted runner (see docs/ci-cd-map.md).
+    runs-on: macbook-air-sdi
     timeout-minutes: 90
     defaults:
       run:
