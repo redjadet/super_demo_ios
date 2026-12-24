@@ -25,7 +25,7 @@ struct SwiftDataItemRepositoryTests {
 
         #expect(items == [created])
         #expect(created.timestamp == timestamp)
-        #expect(created.title == "New note")
+        #expect(created.title == String(localized: "New note"))
         #expect(created.note.isEmpty)
     }
 

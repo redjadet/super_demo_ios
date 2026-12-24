@@ -21,7 +21,7 @@ private final class ItemsRepositorySpy: ItemRepository {
         self.addedTimestamps.append(timestamp)
         let item = ItemEntity(
             id: UUID(),
-            title: "New note",
+            title: String(localized: "New note"),
             note: "",
             timestamp: timestamp
         )
@@ -78,7 +78,7 @@ struct ItemsUseCaseTests {
 
         let item = try AddItemUseCase(repository: repository)()
 
-        #expect(item.title == "New note")
+        #expect(item.title == String(localized: "New note"))
         #expect(item.note.isEmpty)
     }
 

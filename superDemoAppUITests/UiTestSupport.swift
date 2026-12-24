@@ -34,7 +34,11 @@ enum UiTestSupport {
         deepLinkURL: String? = nil
     ) -> XCUIApplication {
         let app = XCUIApplication()
-        var arguments = ["-UITesting"] + extraArguments
+        var arguments = [
+            "-UITesting",
+            "-AppleLanguages", "(en)",
+            "-AppleLocale", "en_US",
+        ] + extraArguments
         if let deepLinkURL {
             // Must match `AppLaunchConfiguration.uiTestOpenURLArgument`.
             // The UI-test target does not import the app module.
@@ -75,6 +79,7 @@ enum UiTestSupport {
         self.openTab(
             titled: "Dashboard",
             accessibilityIdentifier: "dashboardTab",
+            alternateTitles: ["Kontrol Paneli"],
             in: app
         )
     }
@@ -231,6 +236,7 @@ enum UiTestSupport {
         self.openTab(
             titled: "Feed",
             accessibilityIdentifier: "feedTab",
+            alternateTitles: ["Akış"],
             in: app
         )
     }
@@ -293,6 +299,7 @@ enum UiTestSupport {
         self.openTab(
             titled: "Items",
             accessibilityIdentifier: "itemsTab",
+            alternateTitles: ["Öğeler"],
             in: app
         )
     }
@@ -303,30 +310,83 @@ enum UiTestSupport {
     private static func openTab(
         titled title: String,
         accessibilityIdentifier: String,
+        alternateTitles: [String],
         in app: XCUIApplication
     ) {
-        let tabBarButton = app.tabBars.buttons[title]
-        if tabBarButton.waitForExistence(timeout: 3) {
-            if !tabBarButton.isSelected {
-                tabBarButton.tap()
-            }
+        if self.tapTabBarButton(
+            matchingIdentifier: accessibilityIdentifier,
+            in: app,
+            timeout: 2
+        ) {
             return
         }
 
+        let titles = [title] + alternateTitles
+        for (index, tabTitle) in titles.enumerated() {
+            let wait: TimeInterval = index == 0 ? 3 : 2
+            if self.tapTabBarButton(labeled: tabTitle, in: app, timeout: wait) {
+                return
+            }
+        }
+
         // iPadOS 18+ often exposes tabs outside `tabBars` (top bar / sidebar).
-        let titledQuery = app.buttons.matching(NSPredicate(format: "label == %@", title))
-        if titledQuery.firstMatch.waitForExistence(timeout: 3) {
-            let titledCount = titledQuery.count
-            for index in 0 ..< titledCount {
-                let element = titledQuery.element(boundBy: index)
-                if element.exists, element.isHittable {
-                    element.tap()
-                    return
+        for (index, tabTitle) in titles.enumerated() {
+            let wait: TimeInterval = index == 0 ? 3 : 2
+            let titledQuery = app.buttons.matching(NSPredicate(format: "label == %@", tabTitle))
+            if titledQuery.firstMatch.waitForExistence(timeout: wait) {
+                let titledCount = titledQuery.count
+                for elementIndex in 0 ..< titledCount {
+                    let element = titledQuery.element(boundBy: elementIndex)
+                    if element.exists, element.isHittable {
+                        element.tap()
+                        return
+                    }
                 }
             }
         }
 
         self.tapFirstHittable(matching: accessibilityIdentifier, in: app, timeout: 5)
+    }
+
+    @MainActor
+    @discardableResult
+    private static func tapTabBarButton(
+        matchingIdentifier identifier: String,
+        in app: XCUIApplication,
+        timeout: TimeInterval
+    ) -> Bool {
+        let tabBarMatch = app.tabBars.buttons.matching(identifier: identifier).firstMatch
+        if tabBarMatch.waitForExistence(timeout: timeout), tabBarMatch.exists {
+            if !tabBarMatch.isSelected {
+                tabBarMatch.tap()
+            }
+            return true
+        }
+        let anyMatch = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+        guard anyMatch.waitForExistence(timeout: min(timeout, 1.5)), anyMatch.exists else {
+            return false
+        }
+        if !anyMatch.isSelected {
+            anyMatch.tap()
+        }
+        return true
+    }
+
+    @MainActor
+    @discardableResult
+    private static func tapTabBarButton(
+        labeled title: String,
+        in app: XCUIApplication,
+        timeout: TimeInterval
+    ) -> Bool {
+        let tabBarButton = app.tabBars.buttons[title]
+        guard tabBarButton.waitForExistence(timeout: timeout), tabBarButton.exists else {
+            return false
+        }
+        if !tabBarButton.isSelected {
+            tabBarButton.tap()
+        }
+        return true
     }
 
     /// Taps the first hittable match for an accessibility id (iPad can expose duplicate tab nodes).

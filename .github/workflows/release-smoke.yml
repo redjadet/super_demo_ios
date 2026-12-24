@@ -14,7 +14,8 @@ env:
 jobs:
   build-ipa:
     name: Build release IPA
-    runs-on: xcode-27
+    # Match ci.yml: Xcode 27-capable self-hosted runner (see docs/ci-cd-map.md).
+    runs-on: macbook-air-sdi
     timeout-minutes: 90
     defaults:
       run:
@@ -29,11 +30,17 @@ jobs:
           CI: true
         run: source ./tool/select_xcode.sh
 
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: "3.3"
-          bundler-cache: true
+      - name: Install Ruby gems (self-hosted)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/opt/homebrew/opt/ruby/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
+          if ! command -v bundle >/dev/null 2>&1; then
+            echo "error: Bundler required on self-hosted runner (e.g. brew install ruby)" >&2
+            exit 1
+          fi
+          bundle config set --local path vendor/bundle
+          bundle install --jobs 3
 
       - name: Cache Xcode + SwiftPM
         uses: actions/cache@v6

@@ -66,6 +66,15 @@ if [[ -n "$CI_IPHONE_TEST_SHARD" ]]; then
 fi
 echo "==> iPhone test mode: $CI_IPHONE_TEST_MODE"
 
+if [[ "${CI:-}" == "true" && "${CI_IPHONE_GENERIC_BUILD}" != "1" ]]; then
+  sim_udid="$(destination_udid "$SIMULATOR_DEST")"
+  if [[ "$sim_udid" =~ ^[0-9A-F-]{36}$ ]]; then
+    # shellcheck source=../tool/ci_simulator_pin_english_locale.sh
+    source "$ROOT/tool/ci_simulator_pin_english_locale.sh"
+    ci_simulator_pin_english_locale "$sim_udid"
+  fi
+fi
+
 TEST_SERIAL_FLAGS=()
 if [[ "${CI_ALLOW_PARALLEL_TESTS:-0}" == "1" ]]; then
   workers="${CI_PARALLEL_TESTING_WORKER_COUNT:-2}"
@@ -99,6 +108,15 @@ XCODEBUILD_TEST_ARGS=(
   ${TEST_SERIAL_FLAGS+"${TEST_SERIAL_FLAGS[@]}"}
   ${ONLY_TESTING_FLAGS+"${ONLY_TESTING_FLAGS[@]}"}
 )
+
+if [[ "${CI:-}" == "true" ]]; then
+  export LANG=en_US.UTF-8
+  export LC_ALL=en_US.UTF-8
+  XCODEBUILD_TEST_ARGS+=(
+    -testLanguage en
+    -testRegion US
+  )
+fi
 
 XCODEBUILD_BUILD_ARGS=(
   -project superDemoApp.xcodeproj
@@ -241,6 +259,9 @@ then
     xcrun simctl shutdown "$udid" 2>/dev/null || true
     xcrun simctl boot "$udid" 2>/dev/null || true
     xcrun simctl bootstatus "$udid" -b 2>/dev/null || true
+    # shellcheck source=../tool/ci_simulator_pin_english_locale.sh
+    source "$ROOT/tool/ci_simulator_pin_english_locale.sh"
+    ci_simulator_pin_english_locale "$udid"
   fi
 
   run_tests || exit $?

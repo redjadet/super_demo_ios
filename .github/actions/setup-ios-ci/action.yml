@@ -3,7 +3,9 @@ name: Setup iOS CI workspace
 description: >-
   Select released Xcode, optionally install Flutter/Ruby/Brewfile tools, and
   restore SPM / DerivedData / Flutter embed caches (flutter_bloc_app composite
-  action pattern adapted for Xcode).
+  action pattern adapted for Xcode). On self-hosted runners, skips GitHub
+  Actions cache restore/save when local Flutter/Homebrew/SwiftPM/pub already
+  exist on disk (hosted fork PR runners keep full cache behavior).
 
 inputs:
   flutter:
@@ -56,26 +58,84 @@ runs:
         CI: true
       run: source ./tool/select_xcode.sh
 
-    - name: Set up Ruby
-      if: ${{ inputs.ruby == 'true' }}
+    - name: Set up Ruby (hosted)
+      if: ${{ inputs.ruby == 'true' && runner.environment != 'self-hosted' }}
       uses: ruby/setup-ruby@v1
       with:
         ruby-version: "3.3"
         bundler-cache: true
 
+    # Self-hosted Macs lack /Users/runner/hostedtoolcache; install gems to a
+    # persistent home cache so clean checkouts do not redownload every job.
+    - name: Install Ruby gems (self-hosted)
+      if: ${{ inputs.ruby == 'true' && runner.environment == 'self-hosted' }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        export PATH="/opt/homebrew/opt/ruby/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
+        if ! command -v bundle >/dev/null 2>&1; then
+          echo "error: Bundler required on self-hosted runner (e.g. brew install ruby)" >&2
+          exit 1
+        fi
+        bundle_path="${HOME}/.cache/super_demo_ios/vendor-bundle"
+        mkdir -p "$bundle_path"
+        bundle config set --local path "$bundle_path"
+        if bundle check >/dev/null 2>&1; then
+          echo "==> Bundler gems already satisfied (${bundle_path})"
+        else
+          bundle install --jobs 3
+        fi
+
+    # Prefer a preinstalled Flutter SDK on self-hosted (avoids ~2GB GHA cache
+    # restore + reinstall from subosito/flutter-action).
+    - name: Prefer local Flutter (self-hosted)
+      if: ${{ inputs.flutter == 'true' && runner.environment == 'self-hosted' }}
+      id: local-flutter
+      shell: bash
+      run: |
+        set -euo pipefail
+        export PATH="${HOME}/Flutter_SDK/flutter/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
+        if [[ -n "${FLUTTER_ROOT:-}" && -x "${FLUTTER_ROOT}/bin/flutter" ]]; then
+          echo "${FLUTTER_ROOT}/bin" >> "$GITHUB_PATH"
+          echo "FLUTTER_ROOT=${FLUTTER_ROOT}" >> "$GITHUB_ENV"
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          echo "==> Using FLUTTER_ROOT=${FLUTTER_ROOT}"
+          "${FLUTTER_ROOT}/bin/flutter" --version | head -n 1
+          exit 0
+        fi
+        if command -v flutter >/dev/null 2>&1; then
+          flutter_bin="$(command -v flutter)"
+          flutter_root="$(cd "$(dirname "$flutter_bin")/.." && pwd)"
+          echo "$(dirname "$flutter_bin")" >> "$GITHUB_PATH"
+          echo "FLUTTER_ROOT=${flutter_root}" >> "$GITHUB_ENV"
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          echo "==> Using existing Flutter at ${flutter_root}"
+          flutter --version | head -n 1
+          exit 0
+        fi
+        echo "found=false" >> "$GITHUB_OUTPUT"
+        echo "==> No local Flutter on PATH; will use flutter-action (no GHA SDK cache)"
+
     - name: Set up Flutter
-      if: ${{ inputs.flutter == 'true' }}
+      if: >-
+        ${{ inputs.flutter == 'true' &&
+           (runner.environment != 'self-hosted' ||
+            steps.local-flutter.outputs.found != 'true') }}
       uses: subosito/flutter-action@v2
       with:
         channel: stable
-        cache: true
+        # Hosted runners need GHA Flutter/pub caches. Self-hosted fallback
+        # (no local SDK) still skips cache to avoid multi-GB restores.
+        cache: ${{ runner.environment != 'self-hosted' }}
 
     # Prefer shell digests over hashFiles(): GHA's hashFiles has a hard 120s
     # template timeout and failed iPhone-build when background simctl boot
     # contended disk I/O (run 37591436293: hashFiles('Brewfile') timeout).
     # Keep bash 3.2-safe (macOS runner /bin/bash) — no mapfile.
+    # Self-hosted skips digests: they only feed actions/cache keys below.
     - name: Compute cache key digests
       id: digests
+      if: ${{ runner.environment != 'self-hosted' }}
       shell: bash
       run: |
         set -euo pipefail
@@ -115,7 +175,9 @@ runs:
         echo "spm_flutter=${spm_flutter_hash}" >> "$GITHUB_OUTPUT"
 
     - name: Cache Homebrew downloads
-      if: ${{ inputs.brewfile == 'true' || inputs.brew-packages != '' }}
+      if: >-
+        ${{ runner.environment != 'self-hosted' &&
+           (inputs.brewfile == 'true' || inputs.brew-packages != '') }}
       uses: actions/cache@v6
       with:
         path: |
@@ -128,9 +190,12 @@ runs:
 
     # Cache SPM + Flutter embed only — full DerivedData restores were multi‑minute
     # and dominated setup (observed ~7m) without enough compile payoff on critical path.
+    # Self-hosted keeps ~/Library/Caches/org.swift.swiftpm on disk across jobs.
     - name: Cache SwiftPM + Flutter embed
       id: flutter-cache
-      if: ${{ inputs.cache-flutter-embed == 'true' }}
+      if: >-
+        ${{ runner.environment != 'self-hosted' &&
+           inputs.cache-flutter-embed == 'true' }}
       uses: actions/cache@v6
       with:
         path: |
@@ -142,7 +207,9 @@ runs:
         # restore must never silently skip rebuilding changed Dart or assets.
 
     - name: Cache SwiftPM
-      if: ${{ inputs.cache-flutter-embed != 'true' }}
+      if: >-
+        ${{ runner.environment != 'self-hosted' &&
+           inputs.cache-flutter-embed != 'true' }}
       uses: actions/cache@v6
       with:
         path: |

@@ -124,7 +124,7 @@ struct ProductionReadinessTests {
         let observability = try #require(snapshot.checklist.first { $0.id == "observability" })
         let uiKit = try #require(snapshot.modules.first { $0.id == "ui-kit" })
 
-        #expect(observability.title == "OSLog release diagnostics are ready")
+        #expect(observability.title == String(localized: "OSLog release diagnostics are ready"))
         #expect(observability.detail.contains("OSLogCrashMonitor"))
         #expect(observability.isComplete == true)
         #expect(uiKit.status == .healthy)
@@ -249,7 +249,7 @@ struct ProductionReadinessTests {
     func apiErrorMapsToDomainDisplayMessage() {
         let display = ProductionReadinessDisplayError(APIError.httpStatus(500))
 
-        #expect(display.message == "API health check failed. Review server status before release.")
+        #expect(display.message == String(localized: "API health check failed. Review server status before release."))
     }
 }
 
