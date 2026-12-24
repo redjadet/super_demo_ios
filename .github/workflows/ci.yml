@@ -13,6 +13,7 @@ concurrency:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  MACOS_RUNNER: xcode-27
   # Newest released Xcode on the xcode-27 image (GM build preferred over seed/beta).
   # Escape: runs-on macos-26 + SUPER_DEMO_XCODE_MIN_VERSION=26.5 (see docs/ci-cd-map.md).
   SUPER_DEMO_XCODE_MIN_VERSION: "27"
@@ -63,11 +64,16 @@ jobs:
             echo "- unknown/empty/mixed/code/workflow diffs take the full route"
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # xcode-27 has a smaller hosted pool than macos-26; jobs can sit unassigned until
+  # timeout-minutes. Serialize macOS lanes and allow long queue waits (Dec 2025 outage).
   lint:
     name: Checklist · lint
     needs: changes
-    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || 'xcode-27' }}
-    timeout-minutes: 15
+    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || env.MACOS_RUNNER }}
+    concurrency:
+      group: ci-xcode27-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: false
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: .
@@ -114,8 +120,11 @@ jobs:
       always() &&
       needs.changes.result == 'success' &&
       (needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.iphone_layout == 'single')
-    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || 'xcode-27' }}
-    timeout-minutes: 60
+    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || env.MACOS_RUNNER }}
+    concurrency:
+      group: ci-xcode27-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: false
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: .
@@ -227,14 +236,18 @@ jobs:
   # parallel workers (clone overhead).
   iphone-build:
     name: Checklist · iPhone build
-    needs: changes
+    needs: [changes, lint]
     if: >-
       always() &&
       needs.changes.result == 'success' &&
+      needs.lint.result == 'success' &&
       needs.changes.outputs.docs_only != 'true' &&
       needs.changes.outputs.iphone_layout == 'sharded'
-    runs-on: xcode-27
-    timeout-minutes: 45
+    runs-on: ${{ env.MACOS_RUNNER }}
+    concurrency:
+      group: ci-xcode27-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: false
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: .
@@ -347,16 +360,22 @@ jobs:
 
   iphone-test:
     name: Checklist · iPhone test
-    needs: [changes, iphone-build]
+    needs: [changes, iphone-build, platform-builds]
     if: >-
       always() &&
+      needs.changes.result == 'success' &&
       needs.changes.outputs.docs_only != 'true' &&
       needs.iphone-build.result == 'success' &&
+      needs.platform-builds.result == 'success' &&
       needs.changes.outputs.iphone_layout == 'sharded'
-    runs-on: xcode-27
-    timeout-minutes: 35
+    runs-on: ${{ env.MACOS_RUNNER }}
+    concurrency:
+      group: ci-xcode27-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: false
+    timeout-minutes: 60
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         shard: [ui-1, ui-2, ui-3, ui-4]
     defaults:
@@ -407,9 +426,12 @@ jobs:
 
   platform-builds:
     name: Checklist · platform builds
-    needs: changes
-    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || 'xcode-27' }}
-    timeout-minutes: 75
+    needs: [changes, lint]
+    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || env.MACOS_RUNNER }}
+    concurrency:
+      group: ci-xcode27-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: false
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: .
