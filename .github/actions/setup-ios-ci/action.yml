@@ -56,14 +56,26 @@ runs:
         CI: true
       run: source ./tool/select_xcode.sh
 
-    - name: Set up Ruby
-      if: ${{ inputs.ruby == 'true' }}
+    - name: Set up Ruby (hosted)
+      if: ${{ inputs.ruby == 'true' && runner.environment != 'self-hosted' }}
       uses: ruby/setup-ruby@v1
       with:
         ruby-version: "3.3"
         bundler-cache: true
-        # Self-hosted Macs cannot create the hosted-image path /Users/runner/hostedtoolcache.
-        self-hosted: ${{ runner.environment == 'self-hosted' }}
+
+    # Self-hosted Macs lack /Users/runner/hostedtoolcache; install gems locally.
+    - name: Install Ruby gems (self-hosted)
+      if: ${{ inputs.ruby == 'true' && runner.environment == 'self-hosted' }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        export PATH="/opt/homebrew/opt/ruby/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
+        if ! command -v bundle >/dev/null 2>&1; then
+          echo "error: Bundler required on self-hosted runner (e.g. brew install ruby)" >&2
+          exit 1
+        fi
+        bundle config set --local path vendor/bundle
+        bundle install --jobs 3
 
     - name: Set up Flutter
       if: ${{ inputs.flutter == 'true' }}

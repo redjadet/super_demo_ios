@@ -415,6 +415,10 @@ jobs:
   platform-builds:
     name: Checklist · platform builds
     needs: [changes, lint]
+    if: >-
+      always() &&
+      needs.changes.result == 'success' &&
+      (needs.changes.outputs.docs_only == 'true' || needs.lint.result == 'success')
     runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'xcode-27' || 'sdi-xcode27') }}
     timeout-minutes: 90
     defaults:

@@ -5,22 +5,26 @@
 Hosted `xcode-27` jobs could fail without starting (`The job was not acquired by
 Runner of type hosted even after multiple attempts`). Main run
 [51549114042](https://github.com/redjadet/super_demo_ios/actions/runs/51549114042)
-showed up to seven parallel mac jobs (lint, platform-builds, iphone-build, four UI
-shards) competing for a small pool, plus short `timeout-minutes` on `lint` cancelling
-work while still queued.
+showed many parallel mac jobs competing for a small pool, plus short
+`timeout-minutes` on `lint` cancelling work while still queued.
+
+On the self-hosted `sdi-xcode27` runner, `ruby/setup-ruby` with bundler-cache still
+targeted `/Users/runner/hostedtoolcache` and failed on a normal Mac user account.
 
 ## Changes
 
-- All mac jobs use literal `runs-on: xcode-27` (no `env.MACOS_RUNNER` indirection).
-- Job concurrency group `ci-xcode27-${{ github.workflow }}-${{ github.ref }}`
-  (`cancel-in-progress: false`) on every mac-using job so only one mac lane runs per
-  ref at a time (UI shards capped at `max-parallel: 2`).
+- Same-repo mac lanes use self-hosted `runs-on: sdi-xcode27`; fork pull requests
+  keep hosted `xcode-27`.
+- Composite `setup-ios-ci`: hosted → `ruby/setup-ruby@v1`; self-hosted →
+  `bundle config set --local path vendor/bundle` + `bundle install` (no hostedtoolcache).
+- `platform-builds` and `iphone-build` wait for successful `lint` when code lanes
+  run; `iphone-test` waits for `iphone-build` and `platform-builds`.
+- Workflow-level concurrency only (`ci-${{ github.workflow }}-${{ github.ref }}`,
+  PR cancel-in-progress). **No per-job mac concurrency groups.**
 - Raised mac job timeouts (lint / iphone-build / platform-builds / single iphone: 90m;
   iphone-test shards: 60m).
-- `iphone-build` and `platform-builds` wait for `lint`; `iphone-test` waits for
-  `iphone-build` and `platform-builds` with explicit success gates (no treating
-  cancelled as success).
+- `release-smoke.yml` uses self-hosted gem install (always `sdi-xcode27`).
 
 ## Docs
 
-- [`ci-cd-map.md`](../ci-cd-map.md) — runner knob + serialized pool note.
+- [`ci-cd-map.md`](../ci-cd-map.md) — runner labels, Ruby split, concurrency note.
