@@ -22,7 +22,9 @@ Machine-readable project facts for agents.
 - **GitHub Actions** runs on `xcode-27`. `tool/select_xcode.sh` picks the **newest
   released** Xcode ≥ 27 (GM build preferred; seed/beta only if no release qualifies —
   hosted image may still report **27.1** until runners refresh; local Lacie is
-  **27.2**). iPhone sims use the newest runtime shipping with that Xcode. Escape:
+  **27.2**). When the newest Xcode's iOS Simulator SDK outruns the installed
+  standard iOS runtime, CI uses the newest released Xcode of the same major that
+  the runtime covers. iPhone sims use the newest installed standard runtime. Escape:
   `runs-on: macos-26` + `SUPER_DEMO_XCODE_MIN_VERSION=26.5` (typically 26.6).
   Local picks the newest install (seed OK).
 - `fastlane/README.md` is auto-generated and gitignored; markdownlint skips
