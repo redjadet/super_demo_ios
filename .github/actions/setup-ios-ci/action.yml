@@ -3,9 +3,10 @@ name: Setup iOS CI workspace
 description: >-
   Select released Xcode, optionally install Flutter/Ruby/Brewfile tools, and
   restore SPM / DerivedData / Flutter embed caches (flutter_bloc_app composite
-  action pattern adapted for Xcode). On self-hosted runners, skips GitHub
-  Actions cache restore/save when local Flutter/Homebrew/SwiftPM/pub already
-  exist on disk (hosted fork PR runners keep full cache behavior).
+  action pattern adapted for Xcode). On self-hosted runners (e.g. sdi-xcode27),
+  skips GitHub Actions cache restore/save when local Flutter/Homebrew/SwiftPM
+  already exist on disk; uses Homebrew Ruby + home Bundler path and prefers
+  ~/Flutter_SDK. Hosted xcode-27 runners keep full cache behavior.
 
 inputs:
   flutter:

@@ -5,7 +5,7 @@ Record durable implementation notes after meaningful changes.
 ## Entries
 
 - [`2026-12-28_ci-hosted-xcode27-runners.md`](2026-12-28_ci-hosted-xcode27-runners.md)
-  — Restore all mac CI jobs to hosted `xcode-27` after `macbook-air-sdi` removal.
+  — Hosted `xcode-27` default; optional `SDI_MACOS_RUNNER`; runtime/`xcode-select` Xcode pick.
 - [`2026-12-24_ci-xcode27-runner-reliability.md`](2026-12-24_ci-xcode27-runner-reliability.md)
   — Self-hosted pin + locale/UI hardenings when hosted `xcode-27` pool stalled (#123).
 - [`2026-12-11_swiftformat-0-64-8-pin.md`](2026-12-11_swiftformat-0-64-8-pin.md)

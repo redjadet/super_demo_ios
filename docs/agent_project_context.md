@@ -19,14 +19,16 @@ Machine-readable project facts for agents.
 - **Deployment floors (26.7):** `IPHONEOS_DEPLOYMENT_TARGET`,
   `MACOSX_DEPLOYMENT_TARGET`, and `WATCHOS_DEPLOYMENT_TARGET` are **26.7**
   (supports **26.7+**, not 27-only). CI still builds with Xcode 27 / SDK 27.
-- **GitHub Actions** runs on `xcode-27`. `tool/select_xcode.sh` picks the **newest
-  released** Xcode ≥ 27 (GM build preferred; seed/beta only if no release qualifies —
-  hosted image may still report **27.1** until runners refresh; local Lacie is
-  **27.2**). When the newest Xcode's iOS Simulator SDK outruns the installed
-  standard iOS runtime, CI uses the newest released Xcode of the same major that
-  the runtime covers. iPhone sims use the newest installed standard runtime. Escape:
-  `runs-on: macos-26` + `SUPER_DEMO_XCODE_MIN_VERSION=26.5` (typically 26.6).
-  Local picks the newest install (seed OK).
+- **GitHub Actions** defaults to `xcode-27`. Same-repo main/PR can set
+  `SDI_MACOS_RUNNER` (e.g. `sdi-xcode27`) for self-hosted Macs; fork PRs stay
+  hosted. `tool/select_xcode.sh` picks the **newest released** Xcode ≥ 27
+  (GM preferred; seed/beta only if no release qualifies), also considering
+  `xcode-select -p` when Xcode lives outside `/Applications`. When the newest
+  Xcode's iOS Simulator SDK outruns the installed standard iOS runtime, CI uses
+  the newest released Xcode of the same major that the runtime covers. iPhone
+  sims use the newest installed standard runtime. Escape: `runs-on: macos-26` +
+  `SUPER_DEMO_XCODE_MIN_VERSION=26.5` (typically 26.6). Local picks the newest
+  install (seed OK).
 - `fastlane/README.md` is auto-generated and gitignored; markdownlint skips
   `fastlane/**` in CI (`.markdownlintignore`, `bin/lint-markdown.sh`). For local
   IDE lint on that file, `fastlane/.markdownlint.json` disables MD003/MD041.

@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Select Xcode under /Applications (floor: 26.5; GHA Delivery sets SUPER_DEMO_XCODE_MIN_VERSION=27).
+# Select Xcode under /Applications, plus the active xcode-select install when it
+# lives outside /Applications (floor: 26.5; GHA Delivery sets
+# SUPER_DEMO_XCODE_MIN_VERSION=27). Self-hosted Macs may keep Xcode on an
+# external volume while /Applications/Xcode.app is a dangling symlink.
 # CI: newest *released* first; beta/preview only if no released install qualifies.
 # CI also prefers a released Xcode (same major) whose iOS Simulator SDK is covered
 # by an installed standard iOS runtime, so UI tests run on a matching runtime.
@@ -97,16 +100,32 @@ shopt -s nullglob
 apps=(/Applications/Xcode*.app /Applications/Xcode.app)
 shopt -u nullglob
 
+# When /Applications has no usable Xcode (dangling symlink, external volume),
+# still consider the active xcode-select DeveloperDir's .app bundle.
+xcode_select_developer="$(xcode-select -p 2>/dev/null || true)"
+if [[ "$xcode_select_developer" == */Contents/Developer ]]; then
+  xcode_select_app="${xcode_select_developer%/Contents/Developer}"
+  if [[ "$xcode_select_app" == *.app && "$xcode_select_app" != /Applications/* ]]; then
+    apps+=("$xcode_select_app")
+  fi
+fi
+
 seen_paths=$'\n'
+seen_resolved=$'\n'
 for app in "${apps[@]}"; do
   [[ -d "$app" ]] || continue
   [[ -x "$app/Contents/Developer/usr/bin/xcodebuild" ]] || continue
 
-  # Deduplicate identical path strings only (keep distinct aliases).
+  # Deduplicate identical path strings and resolved installs (aliases / xcode-select).
   if [[ "$seen_paths" == *$'\n'"$app"$'\n'* ]]; then
     continue
   fi
+  resolved_app="$(resolve_app "$app")"
+  if [[ "$seen_resolved" == *$'\n'"$resolved_app"$'\n'* ]]; then
+    continue
+  fi
   seen_paths="${seen_paths}${app}"$'\n'
+  seen_resolved="${seen_resolved}${resolved_app}"$'\n'
 
   ver="$(xcode_short_version "$app")"
   if [[ -z "$ver" ]] || ! version_meets_min "$ver"; then
@@ -125,9 +144,12 @@ for app in "${apps[@]}"; do
 done
 
 if [[ ! -s "$rank_file" ]]; then
-  echo "error: no Xcode >= ${MIN_VERSION} found under /Applications" >&2
+  echo "error: no Xcode >= ${MIN_VERSION} found under /Applications or xcode-select" >&2
   echo "Installed Xcode apps:" >&2
   find /Applications -maxdepth 1 -iname '*xcode*' -print 2>/dev/null >&2 || true
+  if [[ -n "${xcode_select_developer:-}" ]]; then
+    echo "xcode-select -p: ${xcode_select_developer}" >&2
+  fi
   exit 1
 fi
 
