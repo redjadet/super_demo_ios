@@ -93,12 +93,13 @@ enum UiTestSupport {
         timeout: TimeInterval = 20
     ) {
         self.openDashboardTab(in: app)
+        // The dashboard list only renders in the loaded state, so its presence
+        // also means `productionReadinessLoading` has cleared.
         let dashboard = self.waitForListOrCollection(
             identifier: "productionReadinessDashboard",
             in: app,
-            timeout: max(timeout, 30)
+            timeout: max(timeout, 45)
         )
-        self.waitForProductionReadinessLoadingToClear(in: app, timeout: max(timeout, 35))
 
         // Reset to top so mid/lower links (Feed widget … watch) are reached by
         // downward scroll even when a prior demo left the list mid-way.
@@ -513,7 +514,8 @@ enum UiTestSupport {
         return false
     }
 
-    /// SwiftUI `List` surfaces as a table on iOS; collection view on some SDKs.
+    /// SwiftUI `List` surfaces as a collection view on current iOS SDKs and as a
+    /// table on others. Polls both so the absent type never burns the full timeout.
     @MainActor
     @discardableResult
     static func waitForListOrCollection(
@@ -521,38 +523,20 @@ enum UiTestSupport {
         in app: XCUIApplication,
         timeout: TimeInterval = 10
     ) -> XCUIElement {
-        let table = app.tables[identifier]
-        if table.waitForExistence(timeout: timeout) {
-            return table
-        }
         let collection = app.collectionViews[identifier]
-        XCTAssertTrue(collection.waitForExistence(timeout: timeout))
-        return collection
-    }
-
-    /// Waits for the dashboard skeleton only while `productionReadinessLoading` shows.
-    /// Engineering demo links may stay off-screen in virtualized lists until scroll —
-    /// do not block on link identifiers here (ui-2 `uikitShowcaseLink`, ui-3 risks).
-    @MainActor
-    private static func waitForProductionReadinessLoadingToClear(
-        in app: XCUIApplication,
-        timeout: TimeInterval
-    ) {
-        let loading = app.descendants(matching: .any)
-            .matching(identifier: "productionReadinessLoading")
-            .firstMatch
-        guard loading.waitForExistence(timeout: 0.75) else {
-            return
-        }
-
+        let table = app.tables[identifier]
         let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            let slice = min(0.35, max(0.12, deadline.timeIntervalSinceNow))
-            if !loading.waitForExistence(timeout: slice) {
-                return
+        repeat {
+            if collection.waitForExistence(timeout: 1) {
+                return collection
             }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.12))
-        }
+            if table.waitForExistence(timeout: 0.5) {
+                return table
+            }
+        } while Date() < deadline
+
+        XCTFail("List \(identifier) did not appear within \(timeout)s")
+        return collection
     }
 
     /// Polls for an Engineering demo `NavigationLink` using typed queries first.

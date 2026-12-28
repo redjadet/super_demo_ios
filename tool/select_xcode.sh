@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
-# Select Xcode under /Applications (floor: 26.5; GHA Delivery sets SUPER_DEMO_XCODE_MIN_VERSION=27).
+# Select Xcode under /Applications, plus the active xcode-select install when it
+# lives outside /Applications (floor: 26.5; GHA Delivery sets
+# SUPER_DEMO_XCODE_MIN_VERSION=27). Self-hosted Macs may keep Xcode on an
+# external volume while /Applications/Xcode.app is a dangling symlink.
 # CI: newest *released* first; beta/preview only if no released install qualifies.
+# CI also prefers a released Xcode (same major) whose iOS Simulator SDK is covered
+# by an installed standard iOS runtime, so UI tests run on a matching runtime.
 # Local: newest install (released or seed) for README toolchain parity.
 #
 # Escape hatches:
@@ -95,16 +100,32 @@ shopt -s nullglob
 apps=(/Applications/Xcode*.app /Applications/Xcode.app)
 shopt -u nullglob
 
+# When /Applications has no usable Xcode (dangling symlink, external volume),
+# still consider the active xcode-select DeveloperDir's .app bundle.
+xcode_select_developer="$(xcode-select -p 2>/dev/null || true)"
+if [[ "$xcode_select_developer" == */Contents/Developer ]]; then
+  xcode_select_app="${xcode_select_developer%/Contents/Developer}"
+  if [[ "$xcode_select_app" == *.app && "$xcode_select_app" != /Applications/* ]]; then
+    apps+=("$xcode_select_app")
+  fi
+fi
+
 seen_paths=$'\n'
+seen_resolved=$'\n'
 for app in "${apps[@]}"; do
   [[ -d "$app" ]] || continue
   [[ -x "$app/Contents/Developer/usr/bin/xcodebuild" ]] || continue
 
-  # Deduplicate identical path strings only (keep distinct aliases).
+  # Deduplicate identical path strings and resolved installs (aliases / xcode-select).
   if [[ "$seen_paths" == *$'\n'"$app"$'\n'* ]]; then
     continue
   fi
+  resolved_app="$(resolve_app "$app")"
+  if [[ "$seen_resolved" == *$'\n'"$resolved_app"$'\n'* ]]; then
+    continue
+  fi
   seen_paths="${seen_paths}${app}"$'\n'
+  seen_resolved="${seen_resolved}${resolved_app}"$'\n'
 
   ver="$(xcode_short_version "$app")"
   if [[ -z "$ver" ]] || ! version_meets_min "$ver"; then
@@ -123,15 +144,72 @@ for app in "${apps[@]}"; do
 done
 
 if [[ ! -s "$rank_file" ]]; then
-  echo "error: no Xcode >= ${MIN_VERSION} found under /Applications" >&2
+  echo "error: no Xcode >= ${MIN_VERSION} found under /Applications or xcode-select" >&2
   echo "Installed Xcode apps:" >&2
   find /Applications -maxdepth 1 -iname '*xcode*' -print 2>/dev/null >&2 || true
+  if [[ -n "${xcode_select_developer:-}" ]]; then
+    echo "xcode-select -p: ${xcode_select_developer}" >&2
+  fi
   exit 1
 fi
+
+# Numeric major.minor key (27.2.1 -> 27002) for SDK/runtime comparisons.
+major_minor_key() {
+  awk -F. '{ printf "%d\n", ($1 * 1000) + $2 }' <<<"$1"
+}
+
+xcode_simulator_sdk() {
+  DEVELOPER_DIR="$1/Contents/Developer" xcrun --show-sdk-version --sdk iphonesimulator 2>/dev/null || true
+}
+
+# Newest installed iOS runtime that hosts a standard iPhone (same order as the
+# CI simulator picker). Runs in a subshell so DEVELOPER_DIR is not leaked.
+newest_standard_ios_runtime() {
+  local dev="$1/Contents/Developer"
+  DEVELOPER_DIR="$dev" PATH="${dev}/usr/bin:${PATH}" bash -c '
+    source "$1/ios_simulator_runtime.sh"
+    runtimes="$(select_ios_runtime_ids_prefer_standard || true)"
+    rid="$(sed -n "1p" <<<"$runtimes")"
+    [[ -n "$rid" ]] || exit 0
+    ios_runtime_version "$rid"
+  ' _ "$2"
+}
+
+# GHA images can ship a newer Xcode before its simulator runtime (27.3 SDK with
+# iOS 27.2 runtime on run 52234196825: every UI shard hit UI-query timeouts).
+prefer_runtime_matched_xcode() {
+  local newest="$1"
+  local tool_dir sdk runtime runtime_key major channel ver app candidate_sdk
+  sdk="$(xcode_simulator_sdk "$newest")"
+  [[ -n "$sdk" ]] || return 0
+  tool_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  runtime="$(newest_standard_ios_runtime "$newest" "$tool_dir" || true)"
+  [[ -n "$runtime" ]] || return 0
+  runtime_key="$(major_minor_key "$runtime")"
+  (( $(major_minor_key "$sdk") > runtime_key )) || return 0
+
+  major="${sdk%%.*}"
+  while IFS=$'\t' read -r channel ver _ app; do
+    [[ "$channel" == "0" && "${ver%%.*}" == "$major" ]] || continue
+    candidate_sdk="$(xcode_simulator_sdk "$app")"
+    [[ -n "$candidate_sdk" ]] || continue
+    if (( $(major_minor_key "$candidate_sdk") <= runtime_key )); then
+      echo "==> iOS Simulator SDK ${sdk} > newest installed iOS runtime ${runtime}; using matching Xcode ${ver}" >&2
+      printf '%s\n' "$app"
+      return 0
+    fi
+  done < <(sort -t $'\t' -k1,1n -k2,2Vr -k3,3n "$rank_file")
+}
 
 if [[ "${CI:-}" == "true" ]]; then
   # CI: released first, then highest version, then clean (non-_beta) path label.
   xcode_app="$(sort -t $'\t' -k1,1n -k2,2Vr -k3,3n "$rank_file" | head -n1 | cut -f4)"
+  if [[ "${CI_DOWNLOAD_IOS_PLATFORM:-0}" != "1" ]]; then
+    matched_xcode="$(prefer_runtime_matched_xcode "$xcode_app" || true)"
+    if [[ -n "$matched_xcode" ]]; then
+      xcode_app="$matched_xcode"
+    fi
+  fi
 else
   # Local: newest version (seed OK) so README Xcode 27 hosts keep working.
   xcode_app="$(sort -t $'\t' -k2,2Vr -k3,3n "$rank_file" | head -n1 | cut -f4)"

@@ -267,7 +267,10 @@ final class superDemoAppUITests: XCTestCase {
         UiTestSupport.openFeedTab(in: app)
         XCTAssertTrue(UiTestSupport.waitForFeedChrome(in: app))
 
-        let refresh = app.descendants(matching: .any).matching(identifier: "refreshFeed").firstMatch
+        let refreshButton = app.buttons.matching(identifier: "refreshFeed").firstMatch
+        let refresh = refreshButton.waitForExistence(timeout: 10)
+            ? refreshButton
+            : app.descendants(matching: .any).matching(identifier: "refreshFeed").firstMatch
         XCTAssertTrue(refresh.waitForExistence(timeout: 10))
         XCTAssertEqual(refresh.label, "Refresh Feed")
 
